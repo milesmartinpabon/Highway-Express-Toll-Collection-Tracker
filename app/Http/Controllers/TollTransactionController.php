@@ -37,7 +37,14 @@ class TollTransactionController extends Controller
         return Inertia::render('toll-transactions/form', [
             ...$service->transactionFormOptions(),
             'transaction' => TollTransaction::query()
-                ->with(['vehicle.owner', 'lane.plaza'])
+                ->select([
+                    'id',
+                    'external_transaction_id',
+                    'vehicle_id',
+                    'toll_lane_id',
+                    'pass_timestamp',
+                    'toll_rate_amount',
+                ])
                 ->findOrFail($toll_transaction),
         ]);
     }

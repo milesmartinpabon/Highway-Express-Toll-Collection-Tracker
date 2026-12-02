@@ -26,8 +26,17 @@ class HighwayExpressService
     public function transactionFormOptions(): array
     {
         return [
-            'vehicles' => Vehicle::query()->with('owner')->orderBy('vehicle_plate')->get(),
-            'lanes' => TollLane::query()->with('plaza')->orderBy('toll_plaza_id')->orderBy('lane_number')->get(),
+            'vehicles' => Vehicle::query()
+                ->select(['id', 'vehicle_owner_id', 'vehicle_plate', 'rfid_tag_number', 'rfid_balance'])
+                ->with('owner:id,full_name')
+                ->orderBy('vehicle_plate')
+                ->get(),
+            'lanes' => TollLane::query()
+                ->select(['id', 'toll_plaza_id', 'lane_number'])
+                ->with('plaza:id,name')
+                ->orderBy('toll_plaza_id')
+                ->orderBy('lane_number')
+                ->get(),
         ];
     }
 
@@ -39,7 +48,13 @@ class HighwayExpressService
             'plazaCount' => TollPlaza::count(),
             'totalCollected' => TollTransaction::sum('toll_rate_amount'),
             'recentTransactions' => TollTransaction::query()
-                ->with(['vehicle.owner', 'lane.plaza'])
+                ->select(['id', 'vehicle_id', 'toll_lane_id', 'pass_timestamp', 'toll_rate_amount'])
+                ->with([
+                    'vehicle:id,vehicle_owner_id,vehicle_plate',
+                    'vehicle.owner:id,full_name',
+                    'lane:id,toll_plaza_id,lane_number',
+                    'lane.plaza:id,name',
+                ])
                 ->latest('pass_timestamp')
                 ->limit(8)
                 ->get(),
@@ -98,7 +113,7 @@ class HighwayExpressService
                 'rfid_balance_after' => $this->fromCents($afterCents),
             ]);
 
-            return $transaction->load(['vehicle.owner', 'lane.plaza']);
+            return $transaction;
         });
     }
 
@@ -106,8 +121,15 @@ class HighwayExpressService
     {
         return DB::transaction(function () use ($data, $transaction) {
             $transaction = TollTransaction::query()->lockForUpdate()->findOrFail($transaction->id);
-            $vehicleIds = collect([$transaction->vehicle_id, (int) $data['vehicle_id']])->unique()->sort()->values();
-            $vehicles = Vehicle::query()->whereIn('id', $vehicleIds)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $vehicleIds = array_values(array_unique([$transaction->vehicle_id, (int) $data['vehicle_id']]));
+            sort($vehicleIds, SORT_NUMERIC);
+            $vehicles = Vehicle::query()
+                ->select(['id', 'rfid_balance'])
+                ->whereIn('id', $vehicleIds)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('id');
             $oldVehicle = $vehicles->get($transaction->vehicle_id);
             $newVehicle = $vehicles->get((int) $data['vehicle_id']);
             $oldBalanceCents = $this->cents($oldVehicle->rfid_balance);
@@ -133,7 +155,7 @@ class HighwayExpressService
                 'rfid_balance_after' => $this->fromCents($afterCents),
             ]);
 
-            return $transaction->load(['vehicle.owner', 'lane.plaza']);
+            return $transaction;
         });
     }
 
