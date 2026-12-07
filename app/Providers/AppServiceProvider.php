@@ -22,7 +22,7 @@ class AppServiceProvider extends ServiceProvider
     {
         // 
         if ($this->app->environment('production')) {
-            URL::forcesheme('https');
+            URL::forceScheme('https');
         }
     }
 }
