@@ -38,6 +38,37 @@ class TollCollectionTest extends TestCase
         ]);
     }
 
+    public function test_vehicle_identifiers_are_normalized_before_uniqueness_validation(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $this->makeVehicle('10.00');
+
+        $this->post('/vehicles', [
+            'owner_name' => 'Another Driver',
+            'vehicle_plate' => ' abc-123 ',
+            'rfid_tag_number' => ' tag-123 ',
+            'vehicle_class' => 'Car',
+            'rfid_balance' => '10.00',
+        ])->assertSessionHasErrors(['vehicle_plate', 'rfid_tag_number']);
+
+        $this->assertDatabaseCount('vehicles', 1);
+    }
+
+    public function test_vehicle_balance_cannot_exceed_database_precision(): void
+    {
+        $this->actingAs(User::factory()->create());
+
+        $this->post('/vehicles', [
+            'owner_name' => 'Jordan Lee',
+            'vehicle_plate' => 'ABC-123',
+            'rfid_tag_number' => 'TAG-X9',
+            'vehicle_class' => 'Car',
+            'rfid_balance' => '10000000000.00',
+        ])->assertSessionHasErrors('rfid_balance');
+
+        $this->assertDatabaseCount('vehicles', 0);
+    }
+
     public function test_recording_a_toll_debits_balance_and_saves_a_snapshot(): void
     {
         $this->actingAs(User::factory()->create());
@@ -58,6 +89,40 @@ class TollCollectionTest extends TestCase
             'rfid_balance_before' => '100.00',
             'rfid_balance_after' => '87.65',
         ]);
+    }
+
+    public function test_toll_amount_cannot_exceed_database_precision(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $vehicle = $this->makeVehicle('100.00');
+        $lane = $this->makeLane();
+
+        $this->post('/toll-transactions', [
+            'vehicle_id' => $vehicle->id,
+            'toll_lane_id' => $lane->id,
+            'pass_timestamp' => '2026-11-09 08:30:00',
+            'toll_rate_amount' => '10000000000.00',
+        ])->assertSessionHasErrors('toll_rate_amount');
+
+        $this->assertSame('100.00', $vehicle->fresh()->rfid_balance);
+        $this->assertDatabaseCount('toll_transactions', 0);
+    }
+
+    public function test_toll_amount_with_markup_is_rejected_without_being_rewritten(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $vehicle = $this->makeVehicle('100.00');
+        $lane = $this->makeLane();
+
+        $this->post('/toll-transactions', [
+            'vehicle_id' => $vehicle->id,
+            'toll_lane_id' => $lane->id,
+            'pass_timestamp' => '2026-11-09 08:30:00',
+            'toll_rate_amount' => '12.35<script>',
+        ])->assertSessionHasErrors('toll_rate_amount');
+
+        $this->assertSame('100.00', $vehicle->fresh()->rfid_balance);
+        $this->assertDatabaseCount('toll_transactions', 0);
     }
 
     public function test_insufficient_balance_rejects_the_toll_without_mutating_data(): void
