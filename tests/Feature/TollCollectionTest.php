@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Models\Vehicle;
 use App\Models\VehicleOwner;
 use App\Services\HighwayExpressService;
+use Database\Seeders\TollInfrastructureSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -89,6 +90,18 @@ class TollCollectionTest extends TestCase
             'rfid_balance_before' => '100.00',
             'rfid_balance_after' => '87.65',
         ]);
+    }
+
+    public function test_seeding_makes_toll_lanes_available_and_is_idempotent(): void
+    {
+        $this->seed(TollInfrastructureSeeder::class);
+        $this->seed(TollInfrastructureSeeder::class);
+
+        $options = app(HighwayExpressService::class)->transactionFormOptions();
+
+        $this->assertCount(8, $options['lanes']);
+        $this->assertDatabaseCount('toll_plazas', 3);
+        $this->assertSame('North Harbor', $options['lanes']->first()->plaza->name);
     }
 
     public function test_toll_amount_cannot_exceed_database_precision(): void

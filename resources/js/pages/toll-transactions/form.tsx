@@ -194,7 +194,7 @@ export default function TollTransactionForm({
                                     <SelectContent>
                                         {lanes.map((lane) => (
                                             <SelectItem key={lane.id} value={String(lane.id)}>
-                                                {lane.plaza.name} · Lane {lane.lane_number}
+                                                {lane.plaza.name} - Lane {lane.lane_number}
                                             </SelectItem>
                                         ))}
                                     </SelectContent>
