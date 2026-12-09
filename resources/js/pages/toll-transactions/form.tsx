@@ -54,6 +54,10 @@ export default function TollTransactionForm({
         toll_rate_amount: transaction?.toll_rate_amount ?? '',
     });
     const selectedVehicle = vehicles.find((vehicle) => String(vehicle.id) === form.data.vehicle_id);
+    const setField = (name: keyof Fields, value: string) => {
+        form.setData(name, value);
+        form.clearErrors(name);
+    };
     const submit = (event: FormEvent) => {
         event.preventDefault();
         if (editing) {
@@ -62,7 +66,12 @@ export default function TollTransactionForm({
             form.post('/toll-transactions');
         }
     };
-    const error = (name: keyof Fields) => form.errors[name] && <p className="text-sm text-rose-700">{form.errors[name]}</p>;
+    const error = (name: keyof Fields) =>
+        form.errors[name] && (
+            <p id={`${name}-error`} role="status" aria-live="polite" className="text-destructive text-sm">
+                {form.errors[name]}
+            </p>
+        );
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
@@ -77,18 +86,21 @@ export default function TollTransactionForm({
                     <p className="text-muted-foreground mt-1 text-sm">Insufficient RFID balance is rejected without recording a charge.</p>
                 </div>
                 {vehicles.length === 0 || lanes.length === 0 ? (
-                    <Alert>
+                    <Alert role="status">
                         <AlertTitle>Setup needed</AlertTitle>
                         <AlertDescription>
-                            {vehicles.length === 0 ? (
-                                <>
+                            {vehicles.length === 0 && (
+                                <p id="vehicles-setup">
                                     Register a vehicle before recording a crossing.{' '}
                                     <Link className="font-semibold underline" href="/vehicles/create">
                                         Register vehicle
                                     </Link>
-                                </>
-                            ) : (
-                                'No toll lanes are configured yet. Run the database seeder to load the starter plazas and lanes.'
+                                </p>
+                            )}
+                            {lanes.length === 0 && (
+                                <p id="toll-lanes-setup">
+                                    No toll lanes are configured yet. Run the database seeder to load the starter plazas and lanes.
+                                </p>
                             )}
                         </AlertDescription>
                     </Alert>
@@ -101,17 +113,43 @@ export default function TollTransactionForm({
                 )}
                 <Card className="rounded-md shadow-none">
                     <CardHeader>
-                        <CardTitle className="text-base">Crossing details</CardTitle>
-                        <CardDescription>Choose an account and lane, then enter the observed toll and timestamp.</CardDescription>
+                        <CardTitle id="crossing-details-title" className="text-base">
+                            Crossing details
+                        </CardTitle>
+                        <CardDescription id="crossing-details-description">
+                            Choose an account and lane, then enter the observed toll and timestamp.
+                        </CardDescription>
                     </CardHeader>
                     <CardContent>
-                        <form onSubmit={submit} className="space-y-6">
+                        <form
+                            onSubmit={submit}
+                            aria-labelledby="crossing-details-title"
+                            aria-describedby="crossing-details-description"
+                            className="space-y-6"
+                        >
                             <div className="space-y-2">
                                 <Label htmlFor="vehicle_id">
-                                    Vehicle and RFID account <span className="text-rose-700">*</span>
+                                    Vehicle and RFID account{' '}
+                                    <span aria-hidden="true" className="text-destructive">
+                                        *
+                                    </span>
                                 </Label>
-                                <Select value={form.data.vehicle_id} onValueChange={(value) => form.setData('vehicle_id', value)}>
-                                    <SelectTrigger id="vehicle_id">
+                                <Select value={form.data.vehicle_id} onValueChange={(value) => setField('vehicle_id', value)}>
+                                    <SelectTrigger
+                                        id="vehicle_id"
+                                        aria-required="true"
+                                        aria-invalid={Boolean(form.errors.vehicle_id)}
+                                        aria-describedby={
+                                            [
+                                                form.errors.vehicle_id ? 'vehicle_id-error' : undefined,
+                                                selectedVehicle ? 'vehicle-balance' : undefined,
+                                                vehicles.length === 0 ? 'vehicles-setup' : undefined,
+                                            ]
+                                                .filter(Boolean)
+                                                .join(' ') || undefined
+                                        }
+                                        disabled={vehicles.length === 0}
+                                    >
                                         <SelectValue placeholder="Select a vehicle" />
                                     </SelectTrigger>
                                     <SelectContent>
@@ -123,7 +161,7 @@ export default function TollTransactionForm({
                                     </SelectContent>
                                 </Select>
                                 {selectedVehicle && (
-                                    <p className="text-muted-foreground text-xs">
+                                    <p id="vehicle-balance" className="text-muted-foreground text-xs">
                                         Current available balance:{' '}
                                         <span className="text-foreground font-semibold">PHP {Number(selectedVehicle.rfid_balance).toFixed(2)}</span>
                                     </p>
@@ -131,10 +169,26 @@ export default function TollTransactionForm({
                             </div>
                             <div className="space-y-2">
                                 <Label htmlFor="toll_lane_id">
-                                    Toll plaza and lane <span className="text-rose-700">*</span>
+                                    Toll plaza and lane{' '}
+                                    <span aria-hidden="true" className="text-destructive">
+                                        *
+                                    </span>
                                 </Label>
-                                <Select value={form.data.toll_lane_id} onValueChange={(value) => form.setData('toll_lane_id', value)}>
-                                    <SelectTrigger id="toll_lane_id">
+                                <Select value={form.data.toll_lane_id} onValueChange={(value) => setField('toll_lane_id', value)}>
+                                    <SelectTrigger
+                                        id="toll_lane_id"
+                                        aria-required="true"
+                                        aria-invalid={Boolean(form.errors.toll_lane_id)}
+                                        aria-describedby={
+                                            [
+                                                form.errors.toll_lane_id ? 'toll_lane_id-error' : undefined,
+                                                lanes.length === 0 ? 'toll-lanes-setup' : undefined,
+                                            ]
+                                                .filter(Boolean)
+                                                .join(' ') || undefined
+                                        }
+                                        disabled={lanes.length === 0}
+                                    >
                                         <SelectValue placeholder="Select a toll lane" />
                                     </SelectTrigger>
                                     <SelectContent>
@@ -150,7 +204,10 @@ export default function TollTransactionForm({
                             <div className="grid gap-4 sm:grid-cols-2">
                                 <div className="space-y-2">
                                     <Label htmlFor="toll_rate_amount">
-                                        Toll rate (PHP) <span className="text-rose-700">*</span>
+                                        Toll rate (PHP){' '}
+                                        <span aria-hidden="true" className="text-destructive">
+                                            *
+                                        </span>
                                     </Label>
                                     <Input
                                         id="toll_rate_amount"
@@ -158,21 +215,28 @@ export default function TollTransactionForm({
                                         min="0.01"
                                         step="0.01"
                                         required
+                                        aria-invalid={Boolean(form.errors.toll_rate_amount)}
+                                        aria-describedby={form.errors.toll_rate_amount ? 'toll_rate_amount-error' : undefined}
                                         value={form.data.toll_rate_amount}
-                                        onChange={(event) => form.setData('toll_rate_amount', event.target.value)}
+                                        onChange={(event) => setField('toll_rate_amount', event.target.value)}
                                     />
                                     {error('toll_rate_amount')}
                                 </div>
                                 <div className="space-y-2">
                                     <Label htmlFor="pass_timestamp">
-                                        Pass date and time <span className="text-rose-700">*</span>
+                                        Pass date and time{' '}
+                                        <span aria-hidden="true" className="text-destructive">
+                                            *
+                                        </span>
                                     </Label>
                                     <Input
                                         id="pass_timestamp"
                                         type="datetime-local"
                                         required
+                                        aria-invalid={Boolean(form.errors.pass_timestamp)}
+                                        aria-describedby={form.errors.pass_timestamp ? 'pass_timestamp-error' : undefined}
                                         value={form.data.pass_timestamp}
-                                        onChange={(event) => form.setData('pass_timestamp', event.target.value)}
+                                        onChange={(event) => setField('pass_timestamp', event.target.value)}
                                     />
                                     {error('pass_timestamp')}
                                 </div>
@@ -181,8 +245,10 @@ export default function TollTransactionForm({
                                 <Label htmlFor="external_transaction_id">External transaction reference</Label>
                                 <Input
                                     id="external_transaction_id"
+                                    aria-invalid={Boolean(form.errors.external_transaction_id)}
+                                    aria-describedby={form.errors.external_transaction_id ? 'external_transaction_id-error' : undefined}
                                     value={form.data.external_transaction_id}
-                                    onChange={(event) => form.setData('external_transaction_id', event.target.value)}
+                                    onChange={(event) => setField('external_transaction_id', event.target.value)}
                                     placeholder="Optional source system ID"
                                 />
                                 {error('external_transaction_id')}
